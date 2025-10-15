@@ -1,0 +1,99 @@
+![JCBCompressor Interface](Assets/screenshot.png)
+
+Plugin compresor de audio desarrollado en gen~, exportado con [gen~ Plugin Export](https://github.com/Cycling74/gen-plugin-export) y finalizado con el framework C++ [JUCE](https://github.com/juce-framework/JUCE). Este plugin forma parte de un conjunto de herramientas didácticas que utilizo en la asignatura de Técnicas de Grabación y Masterización para Música Electroacústica del [MCE](https://katarinagurska.com/curso-of/master-de-composicion-electroacustica-mce/). Originalmente creado con JUCE 6 hace unos años, el proyecto ha evolucionado significativamente en su interfaz gráfica y funcionalidad gracias al desarrollo con Claude Code durante junio de 2025. Para más detalles técnicos, consulta [NOTAS.md](NOTAS.md).
+
+## Instalación macOS
+1. Descarga el archivo DMG desde la página de [Releases](https://github.com/cjitter/JCBCompressor/releases)
+2. Abre el DMG y ejecuta el instalador
+3. El instalador colocará automáticamente los tipos de plugins seleccionados en las ubicaciones correctas del sistema:
+   - VST3: `/Library/Audio/Plug-Ins/VST3/`
+   - AU: `/Library/Audio/Plug-Ins/Components/`
+   - AAX: `/Library/Application Support/Avid/Audio/Plug-Ins/`
+
+*Nota: El DMG está firmado y notarizado para macOS.*
+
+## Requisitos del sistema
+
+- macOS 10.12 o posterior
+- Procesador Intel o Apple Silicon
+- DAW compatible con VST3, AU o AAX
+- Probado en: Pro Tools, Reaper, Logic, Ableton Live y Bitwig
+
+## Compilación desde código fuente
+
+### Requisitos previos
+- Git, [CMake](https://cmake.org) 3.20 o posterior, compilador Apple Clang compatible con C++20 (incluido en Xcode 13 o superior).
+- [JUCE](https://github.com/juce-framework/JUCE) 8.0.8 (se descarga automáticamente via FetchContent)
+- **AAX SDK**, solo requerido para compilar formato AAX - disponible desde cuenta de desarrollador Avid, etc.
+
+### Instrucciones de compilación
+
+1. Clona el repositorio:
+```bash
+git clone https://github.com/cjitter/JCBCompressor.git
+cd JCBCompressor
+```
+
+2. **Configuración del proyecto**:
+```bash
+# Configurar proyecto Debug (VST3 y AU)
+cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug
+
+# Configurar proyecto Release (VST3 y AU)
+cmake -B build-release -DCMAKE_BUILD_TYPE=Release
+
+# Configurar proyecto Debug/Release con AAX (requiere AAX SDK y Pro Tools Developer instalado)
+cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug -DJUCE_BUILD_AAX=ON
+```
+
+**Nota sobre generadores**: Por defecto, CMake usa Unix Makefiles en macOS. También puedes especificar otros generadores:
+- **Ninja** (más rápido): `cmake -B build -G Ninja`
+- **Xcode** (IDE nativo): `cmake -B build -G Xcode`
+
+**Nota sobre AAX**: Si configuras con la opción AAX habilitada, cuando compiles el plugin se instalará automáticamente en `/Applications/Pro Tools Developer/Plug-Ins/` para testing con Pro Tools Developer.
+
+3. **Compilación**:
+```bash
+# Compilar el proyecto configurado
+cmake --build build-debug    # Para Debug
+cmake --build build-release   # Para Release
+```
+
+## Características principales
+
+- **Compresor de rango dinámico** con controles de threshold, ratio, attack, release y knee.
+- **Control de entrada y salida** (trim y makeup) ±12 dB, con opción de auto gain (hasta 70%).
+- **Procesamiento sidechain** interno y externo con filtros HPF/LPF variables (20 Hz – 20 kHz), en 2º o 4º orden.
+- **Tres modos de detección**: sharp (sliding RMS), RMS exponencial y RMS lento, con interpolación continua.
+- **Compresión con softknee** ajustable de 0 a 30 dB.
+- **Paralelo integrado**: mezcla Dry/Wet y compresión paralela mediante suma de señal seca y comprimida.
+- **Softclip de salida** asimétrico, aplicado tras la compresión.
+- **Modo Delta activable**, para escuchar la diferencia entre señal procesada y original.
+- **Procesamiento estéreo**, con con canales vinculados.
+- **Visualización gráfica** en tiempo real: forma de onda, medidores y reducción de ganancia.
+- **Gestión de presets** de fábrica y usuario.
+- **Bypass interno** con transición suave.
+- **Modo lookahead** de 0 a 10 ms, con compensación de latencia en todos los hosts.
+- **Visualización del diagrama de bloques**, con acceso al código GenExpr de cada sección.
+
+![Diagrama de Bloques](Assets/screenshotDiagram.png)
+
+## Recursos
+
+### Bibliografía técnica
+- [Graham Wakefield & Gregory Taylor - *Generating Sound and Organizing Time*](https://cycling74.com/books/go)
+- [Will C. Pirkle - *Designing Audio Effect Plugins in C++*](https://www.willpirkle.com)
+- [Giannoulis, Massberg, Reiss - *Dynamic Range Compressor Design*](https://eecs.qmul.ac.uk/~josh/documents/2012/GiannoulisMassbergReiss-dynamicrangecompression-JAES2012.pdf)
+- [Matthijs Hollemans - *The Complete Beginner's Guide to Audio Plug-in Development*](https://www.theaudioprogrammer.com/books/beginners-plugin-book)
+
+## Por hacer
+
+- Migrar de Plugin Export a la exportación C++ de RNBO.
+- Implementar oversampling con el módulo DSP de JUCE.
+- Implementar modos dual y M/S.
+- Implementar mapeo MIDI.
+- Añadir soporte Linux y Windows.
+
+---
+
+*© 2025 Juan Carlos Blancas – JCBCompressor v1.0.0*
