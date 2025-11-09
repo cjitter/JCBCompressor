@@ -21,12 +21,6 @@ cmake_minimum_required(VERSION 3.20)
 
 project(JCBCompressor VERSION 1.0.0)
 
-# Fuerza símbolos de depuración en Debug (cualquier generador: Ninja, Make, etc.)
-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -O0")
-
-# Solo aplica si usas Xcode (para tener dSYM). En Ninja/Make no hace nada.
-set(CMAKE_XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT "dwarf-with-dsym")
-
 # Configuración C++
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
@@ -37,9 +31,6 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Versión mínima de macOS")
 
 # Binary Universal (Apple Silicon + Intel)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Arquitecturas de compilación para macOS")
-
-# Configurar ruta para módulos CMake personalizados
-set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 
 # Descargar JUCE directamente con FetchContent
 include(FetchContent)
