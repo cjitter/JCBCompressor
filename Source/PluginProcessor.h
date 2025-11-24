@@ -93,6 +93,11 @@ public:
     // APVTS y gestión de parámetros
     juce::AudioProcessorValueTreeState apvts;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
+    std::unordered_map<juce::String, int> genIndexByName;
+    std::vector<juce::String> genParameterList;
+    void rebuildGenParameterLookup();
+    void enqueueAllParametersForAudioThread();
+    void pushGenParamByName(const juce::String& name, float value);
     
     //==============================================================================
     // Gestión de estado de la interfaz

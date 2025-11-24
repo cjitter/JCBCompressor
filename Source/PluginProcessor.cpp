@@ -32,6 +32,7 @@ JCBCompressorAudioProcessor::JCBCompressorAudioProcessor()
     // Inicializar Gen~ state
     m_PluginState = (CommonState *)JCBCompressor::create(44100, 64);
     JCBCompressor::reset(m_PluginState);
+    rebuildGenParameterLookup();
 
     // Inicializar buffers de Gen~
     m_InputBuffers = new t_sample *[JCBCompressor::num_inputs()];
@@ -93,6 +94,45 @@ JCBCompressorAudioProcessor::JCBCompressorAudioProcessor()
     // Iniciar timer para actualizar parámetros AAX
     startTimerHz(30); // 15 Hz es suficiente para el medidor y más seguro
     #endif
+}
+
+void JCBCompressorAudioProcessor::rebuildGenParameterLookup()
+{
+    genIndexByName.clear();
+    genParameterList.clear();
+
+    if (m_PluginState == nullptr)
+        return;
+
+    for (int i = 0; i < JCBCompressor::num_params(); ++i)
+    {
+        const char* rawName = JCBCompressor::getparametername(m_PluginState, i);
+        juce::String name(rawName ? rawName : "");
+        genIndexByName[name] = i;
+        genParameterList.push_back(name);
+    }
+}
+
+void JCBCompressorAudioProcessor::enqueueAllParametersForAudioThread()
+{
+    for (const auto& name : genParameterList)
+    {
+        if (auto* p = apvts.getRawParameterValue(name))
+            pushGenParamByName(name, p->load());
+    }
+}
+
+void JCBCompressorAudioProcessor::pushGenParamByName(const juce::String& name, float value)
+{
+    if (m_PluginState == nullptr)
+        return;
+
+    auto it = genIndexByName.find(name);
+    jassert(it != genIndexByName.end());
+    if (it == genIndexByName.end())
+        return;
+
+    JCBCompressor::setparameter(m_PluginState, it->second, value, nullptr);
 }
 
 JCBCompressorAudioProcessor::~JCBCompressorAudioProcessor()
@@ -169,6 +209,7 @@ void JCBCompressorAudioProcessor::prepareToPlay (double sampleRate, int samplesP
     // 3) ***Clave***: sincroniza SR/VS con Gen y re-dimensiona sus delays/constantes
     //    Esto asegura que Gen use el sampleRate real del host (48k si el proyecto es 48k)
     JCBCompressor::reset (m_PluginState);
+    rebuildGenParameterLookup();
 
     // Cachear indices de gen para evitar bucles por nombre
     genIdxLookahead = genIdxBypass = -1;
@@ -1629,16 +1670,19 @@ void JCBCompressorAudioProcessor::setStateInformation(const void* data, int size
     auto tree = juce::ValueTree::readFromData(data, sizeInBytes);
     if (tree.isValid()) {
         apvts.state = tree;
-        
+
         // Forzar parámetros momentáneos a OFF después de cargar
-        apvts.getParameter("p_BYPASS")->setValueNotifyingHost(0.0f);
-        apvts.getParameter("m_SOLOSC")->setValueNotifyingHost(0.0f);
-        apvts.getParameter("v_DELTA")->setValueNotifyingHost(0.0f);
-        
+        if (auto* p = apvts.getParameter("p_BYPASS"))
+            p->setValueNotifyingHost(0.0f);
+        if (auto* p = apvts.getParameter("m_SOLOSC"))
+            p->setValueNotifyingHost(0.0f);
+        if (auto* p = apvts.getParameter("v_DELTA"))
+            p->setValueNotifyingHost(0.0f);
+
         // Clear undo history AFTER all values have been set
         // This prevents any parameter changes from being recorded in undo history
         guiUndoManager.clearUndoHistory();
-        
+
         auto preset = apvts.state.getChildWithName("Presets");
         if (preset.isValid()) {
             lastPreset = preset.getProperty("currentPresetID");
@@ -1680,40 +1724,24 @@ void JCBCompressorAudioProcessor::setStateInformation(const void* data, int size
                 }
             }
         }
-        
-        // IMPORTANTE: Sincronizar todos los parámetros con Gen~ después de cargar el estado
-        for (int i = 0; i < JCBCompressor::num_params(); i++) {
-            const char* rawName = JCBCompressor::getparametername(m_PluginState, i);
-            auto paramName = juce::String(rawName ? rawName : "");
-            if (auto* param = apvts.getRawParameterValue(paramName)) {
-                float value = param->load();
-                
-                // Corregir valores muy pequeños en ATK y REL
-                if (paramName == "d_ATK") {
-                    if (value < 0.1f) {
-                        value = 0.1f;
-                        // Actualizar el parámetro en el APVTS
-                        if (auto* audioParam = apvts.getParameter(paramName)) {
-                            audioParam->setValueNotifyingHost(audioParam->convertTo0to1(value));
-                        }
-                    }
-                }
-                if (paramName == "e_REL") {
-                    if (value < 0.1f) {
-                        value = 0.1f;
-                        // Actualizar el parámetro en el APVTS
-                        if (auto* audioParam = apvts.getParameter(paramName)) {
-                            audioParam->setValueNotifyingHost(audioParam->convertTo0to1(value));
-                        }
-                    }
-                }
-                // NOTA: El compresor no tiene parámetro HOLD (es del expansor/gate)
-                
-                parameterChanged(paramName, value);
-            }
+
+        // Corregir valores mínimos requeridos
+        if (auto* p = apvts.getParameter("d_ATK"))
+        {
+            const float current = p->convertFrom0to1(p->getValue());
+            if (current < 0.1f)
+                p->setValueNotifyingHost(p->convertTo0to1(0.1f));
         }
-        
-        
+
+        if (auto* p = apvts.getParameter("e_REL"))
+        {
+            const float current = p->convertFrom0to1(p->getValue());
+            if (current < 0.1f)
+                p->setValueNotifyingHost(p->convertTo0to1(0.1f));
+        }
+
+        enqueueAllParametersForAudioThread();
+
         // Coherencia tras cargar estado: fijar lookahead staged y limpiar commit pendiente
         if (auto* laParam = apvts.getRawParameterValue("n_LOOKAHEAD"))
         {
